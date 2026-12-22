@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Web widget test page</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c2430; background: #f5f6f8; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 20px 160px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  section { background: #fff; border: 1px solid #d9dde3; border-radius: 8px; padding: 20px; margin-top: 20px; }
+  label { font-weight: 600; display: block; margin-bottom: 6px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 170px; padding: 10px; font: 16px/1.4 ui-monospace, Menlo, monospace; border: 1px solid #a9b1bd; border-radius: 6px; }
+  button { font: inherit; font-weight: 600; padding: 9px 14px; margin: 10px 6px 0 0; border: 1px solid #a9b1bd; border-radius: 6px; background: #fff; color: #1c2430; cursor: pointer; }
+  button.main { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, monospace; background: #f5f6f8; padding: 12px; border-radius: 6px; margin: 0; }
+  #status { font-weight: 600; }
+</style>
+<script>
+  // Runs before the widget so its errors are captured.
+  var KEY = 'widget-test-snippet';
+  var logLines = [];
+  function log(msg) {
+    logLines.push(new Date().toLocaleTimeString() + '  ' + msg);
+    var el = document.getElementById('log');
+    if (el) el.textContent = logLines.join('\n');
+  }
+  function getSnippet() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  window.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t !== window && (t.src || t.href)) log('FAILED TO LOAD: ' + (t.src || t.href));
+    else log('ERROR: ' + e.message);
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) { log('ERROR (promise): ' + e.reason); });
+  var origError = console.error;
+  console.error = function () {
+    log('CONSOLE ERROR: ' + Array.prototype.map.call(arguments, String).join(' '));
+    origError.apply(console, arguments);
+  };
+</script>
+</head>
+<body>
+<main>
+  <h1>Web widget test page</h1>
+  <p>Internal testing only. <span id="status"></span></p>
+
+  <section>
+    <h2>Widget code</h2>
+    <label for="snippet">Paste the full widget code from Heymarket</label>
+    <textarea id="snippet" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    <button class="main" id="load">Load widget</button>
+    <button id="remove">Remove widget</button>
+    <p style="margin-top:12px">The code is saved only in this browser. Paste a different team's code to switch widgets.</p>
+  </section>
+
+  <section>
+    <h2>Start as a new visitor</h2>
+    <p>Clears the cookies and storage on this page, keeps the widget code, and reloads. If the old chat still appears, open this page in a private window instead.</p>
+    <button id="reset">Reset visitor</button>
+  </section>
+
+  <section>
+    <h2>Details for bug reports</h2>
+    <pre id="info"></pre>
+    <h2 style="margin-top:16px">Error log</h2>
+    <pre id="log"></pre>
+    <button id="copy">Copy details</button>
+  </section>
+</main>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  $('snippet').value = getSnippet();
+  $('status').textContent = getSnippet() ? 'Widget code is loaded.' : 'No widget code yet.';
+
+  function info() {
+    $('info').textContent = 'Page: ' + location.href.split('#')[0] +
+      '\nLoaded: ' + loadedAt +
+      '\nWindow: ' + innerWidth + ' x ' + innerHeight +
+      '\nBrowser: ' + navigator.userAgent;
+  }
+  var loadedAt = new Date().toLocaleString();
+  info();
+  addEventListener('resize', info);
+
+  $('load').onclick = function () {
+    var code = $('snippet').value.trim();
+    if (!code) { $('status').textContent = 'Paste the widget code first.'; return; }
+    try { localStorage.setItem(KEY, code); location.reload(); }
+    catch (e) { $('status').textContent = 'This browser is blocking storage, so the code could not be saved.'; }
+  };
+  $('remove').onclick = function () {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    location.reload();
+  };
+  $('reset').onclick = async function () {
+    var code = getSnippet();
+    try { localStorage.clear(); sessionStorage.clear(); if (code) localStorage.setItem(KEY, code); } catch (e) {}
+    document.cookie.split(';').forEach(function (c) {
+      var name = c.split('=')[0].trim();
+      if (!name) return;
+      ['/', location.pathname].forEach(function (p) {
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=' + p;
+      });
+    });
+    try {
+      var dbs = await indexedDB.databases();
+      dbs.forEach(function (d) { indexedDB.deleteDatabase(d.name); });
+    } catch (e) {}
+    location.reload();
+  };
+  $('copy').onclick = async function () {
+    try {
+      await navigator.clipboard.writeText($('info').textContent + '\n\nError log:\n' + $('log').textContent);
+      $('copy').textContent = 'Copied';
+    } catch (e) { $('copy').textContent = 'Copy blocked, select the text instead'; }
+    setTimeout(function () { $('copy').textContent = 'Copy details'; }, 2000);
+  };
+  log('Page loaded');
+</script>
+
+<!-- Writes the saved widget code in while the page is loading, the same as pasting it before </body>. -->
+<script>if (getSnippet()) document.write(getSnippet());</script>
+</body>
+</html>
